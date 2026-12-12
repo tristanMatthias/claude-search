@@ -243,7 +243,7 @@ func scanHit(sc interface{ Scan(...any) error }, withExtra bool) (hit, error) {
 func runSearch(e Env, o options) int {
 	ensureFresh(e, o)
 	db := mustDB(e, true)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	parts, args := where(o)
 	filter := strings.Join(parts, " AND ")
@@ -307,7 +307,7 @@ func queryHits(db *sql.DB, sqlText, match string, args []any, limit, offset int)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []hit
 	for rows.Next() {
 		h, err := scanHit(rows, true)
@@ -347,7 +347,7 @@ func regexSearch(db *sql.DB, o options, filter string, args []any) int {
 	if err != nil {
 		fatalf("%v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var hits []hit
 	n := 0
 	for rows.Next() {
@@ -449,9 +449,9 @@ func ensureFresh(e Env, o options) {
 				existing[p] = f
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
-	db.Close()
+	_ = db.Close()
 	if len(jobsFor(files, existing)) > 0 {
 		_ = runIndex(e, nil, o.Jobs, true)
 	}

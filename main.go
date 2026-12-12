@@ -4,11 +4,26 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 )
 
-const version = "2.0"
+// version is stamped by -ldflags "-X main.version=..."; otherwise the
+// module's own version from `go install module@latest` is used.
+var version string
+
+func Version() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		if v := bi.Main.Version; v != "" && v != "(devel)" {
+			return v
+		}
+	}
+	return "dev"
+}
 
 const helpText = `cs - bm25 search across every Claude Code transcript on this machine.
 
@@ -284,8 +299,8 @@ func main() {
 	case "-h", "--help", "help":
 		fmt.Print(helpText)
 		return
-	case "--version", "version":
-		fmt.Println("cs " + version)
+	case "--version", "version", "-v":
+		fmt.Println("cs " + Version())
 		return
 	}
 

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -97,7 +96,7 @@ func openDB(path string, create bool) (*sql.DB, error) {
 	db.SetMaxOpenConns(1)
 	if create {
 		if _, err := db.Exec(schema); err != nil {
-			db.Close()
+			_ = db.Close()
 			return nil, err
 		}
 	}
@@ -126,17 +125,3 @@ func null(s string) any {
 }
 
 func nowStamp() float64 { return float64(time.Now().UnixNano()) / 1e9 }
-
-func clampInt(s string, def, lo, hi int) int {
-	n := def
-	if _, err := fmt.Sscanf(strings.TrimSpace(s), "%d", &n); err != nil {
-		return def
-	}
-	if n < lo {
-		return lo
-	}
-	if n > hi {
-		return hi
-	}
-	return n
-}

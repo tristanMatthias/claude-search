@@ -38,6 +38,7 @@ type fileJob struct {
 	Session   string
 	Agent     string
 	AgentType string
+	Subagent  bool
 	Start     int64
 	Head      string
 }
@@ -125,6 +126,7 @@ func discover(e Env, projects []string) ([]fileJob, error) {
 				Session:   filepath.Base(filepath.Dir(filepath.Dir(f))),
 				Agent:     agent,
 				AgentType: agentType,
+				Subagent:  true,
 			})
 		}
 	}
@@ -145,7 +147,7 @@ func rootCwd(path string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	buf := make([]byte, 256<<10)
 	n, _ := f.Read(buf)
 	if m := cwdIn.FindSubmatch(buf[:n]); m != nil {
@@ -163,17 +165,10 @@ func headOf(path string) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
-	buf := make([]byte, 512)
+	defer func() { _ = f.Close() }()
+	buf := make([]byte, 64)
 	n, _ := f.Read(buf)
-	return fmt.Sprintf("%x", buf[:n])[:min(64, n*2)]
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
+	return fmt.Sprintf("%x", buf[:n])
 }
 
 // ---------------------------------------------------------------- index
@@ -230,19 +225,19 @@ func runIndex(e Env, projects []string, workers int, quiet bool) error {
 	existing := map[string]storedFile{}
 	rows, err := db.Query(`SELECT path, size, mtime, off, head FROM files`)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return err
 	}
 	for rows.Next() {
 		var p string
 		var f storedFile
 		if err := rows.Scan(&p, &f.Size, &f.Mtime, &f.Off, &f.Head); err != nil {
-			db.Close()
+			_ = db.Close()
 			return err
 		}
 		existing[p] = f
 	}
-	rows.Close()
+	_ = rows.Close()
 
 	if len(projects) == 0 {
 		present := map[string]bool{}
@@ -254,11 +249,11 @@ func runIndex(e Env, projects []string, workers int, quiet bool) error {
 				continue
 			}
 			if _, err := db.Exec(`DELETE FROM rec WHERE file=?`, p); err != nil {
-				db.Close()
+				_ = db.Close()
 				return err
 			}
 			if _, err := db.Exec(`DELETE FROM files WHERE path=?`, p); err != nil {
-				db.Close()
+				_ = db.Close()
 				return err
 			}
 			delete(existing, p)
@@ -267,11 +262,14 @@ func runIndex(e Env, projects []string, workers int, quiet bool) error {
 
 	jobs := jobsFor(files, existing)
 	if len(jobs) == 0 {
-		db.Close()
+		_ = db.Close()
 		if !quiet {
 			fmt.Fprintf(os.Stderr, "index up to date: %d files\n", len(files))
 		}
 		return nil
+	}
+	if workers < 1 {
+		workers = 1
 	}
 	started := time.Now()
 	if !quiet {
@@ -288,7 +286,7 @@ func runIndex(e Env, projects []string, workers int, quiet bool) error {
 			_, err = db.Exec(`DELETE FROM rec WHERE file=? AND off>=?`, j.Path, j.Start)
 		}
 		if err != nil {
-			db.Close()
+			_ = db.Close()
 			return err
 		}
 	}
@@ -321,10 +319,10 @@ func runIndex(e Env, projects []string, workers int, quiet bool) error {
 		agent,agent_type,sidechain,text,nchar,file,off)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
-		db.Close()
+		_ = db.Close()
 		return err
 	}
-	defer insert.Close()
+	defer func() { _ = insert.Close() }()
 
 	done, total := 0, 0
 	for ev := range events {
@@ -351,10 +349,10 @@ func runIndex(e Env, projects []string, workers int, quiet bool) error {
 	}
 
 	if _, err := db.Exec(`INSERT INTO rec_fts(rec_fts) VALUES('optimize')`); err != nil {
-		db.Close()
+		_ = db.Close()
 		return err
 	}
-	db.Close()
+	_ = db.Close()
 	if !quiet {
 		fmt.Fprintf(os.Stderr, "indexed %d rows in %.1fs\n", total, time.Since(started).Seconds())
 	}
@@ -369,12 +367,12 @@ func writeRows(db *sql.DB, insert *sql.Stmt, rows [][]any) error {
 	st := tx.Stmt(insert)
 	for _, r := range rows {
 		if _, err := st.Exec(r...); err != nil {
-			st.Close()
-			tx.Rollback()
+			_ = st.Close()
+			_ = tx.Rollback()
 			return err
 		}
 	}
-	st.Close()
+	_ = st.Close()
 	return tx.Commit()
 }
 
@@ -491,7 +489,7 @@ func extractFile(e Env, j fileJob, emit func(event)) {
 		emit(event{err: err})
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	project := rootCwd(j.Path)
 	if project == "" {
@@ -539,7 +537,7 @@ func extractFile(e Env, j fileJob, emit func(event)) {
 			uid = fmt.Sprintf("%s#%d", uid, blockNo)
 		}
 		sidechain := 0
-		if j.Agent != "" {
+		if j.Subagent {
 			sidechain = 1
 		}
 		batch = append(batch, []any{

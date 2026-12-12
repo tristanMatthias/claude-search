@@ -4,13 +4,12 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 )
 
 func runSessions(e Env, projects []string, since string, limit int) int {
 	db := mustDB(e, true)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	var parts []string
 	var args []any
@@ -43,7 +42,7 @@ func runSessions(e Env, projects []string, since string, limit int) int {
 				}
 			}
 		}
-		srows.Close()
+		_ = srows.Close()
 	}
 
 	rows, err := db.Query(`SELECT r.session, count(*) n, min(r.ts) t0, max(r.ts) t1
@@ -52,7 +51,7 @@ func runSessions(e Env, projects []string, since string, limit int) int {
 	if err != nil {
 		fatalf("%v", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var session string
 		var n int
@@ -98,11 +97,15 @@ func firstNonEmpty(xs ...string) string {
 
 func runStats(e Env) int {
 	db := mustDB(e, true)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	var n, chars int
 	var files int
-	db.QueryRow(`SELECT count(*), coalesce(sum(nchar),0) FROM rec`).Scan(&n, &chars)
-	db.QueryRow(`SELECT count(*) FROM files`).Scan(&files)
+	if err := db.QueryRow(`SELECT count(*), coalesce(sum(nchar),0) FROM rec`).Scan(&n, &chars); err != nil {
+		fatalf("%v", err)
+	}
+	if err := db.QueryRow(`SELECT count(*) FROM files`).Scan(&files); err != nil {
+		fatalf("%v", err)
+	}
 	dbSize := int64(0)
 	if st, err := os.Stat(e.DB); err == nil {
 		dbSize = st.Size()
@@ -134,7 +137,7 @@ func runStats(e Env) int {
 			}
 			fmt.Printf("  %-40s %8d\n", v, c)
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	return 0
 }
@@ -149,15 +152,4 @@ func runIndexCmd(e Env, projects []string, jobs int) int {
 		fatalf("%v", err)
 	}
 	return 0
-}
-
-func defaultLimit(s string, def int) int {
-	if s == "" {
-		return def
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		return def
-	}
-	return n
 }

@@ -13,7 +13,7 @@ import (
 
 func runShow(e Env, ident string, context int, thinking bool) int {
 	db := mustDB(e, true)
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	h, err := resolve(db, ident)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "cs: %v\n", err)
@@ -64,7 +64,7 @@ func resolve(db *sql.DB, ident string) (hit, error) {
 	if err != nil {
 		return hit{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var found []hit
 	for rows.Next() {
 		h, err := scanHit(rows, false)
@@ -94,7 +94,7 @@ func neighbors(db *sql.DB, h hit, n int) ([]hit, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []hit
 	for rows.Next() {
 		p, err := scanHit(rows, false)
@@ -111,7 +111,7 @@ func rawLine(path string, off int64) (line, bool) {
 	if err != nil {
 		return line{}, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if _, err := f.Seek(off, 0); err != nil {
 		return line{}, false
 	}
