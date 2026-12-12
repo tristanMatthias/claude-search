@@ -1,0 +1,15 @@
+version: "2"
+linters:
+  enable:
+    - bodyclose
+    - errorlint
+    - misspell
+    - nilerr
+    - usestdlibvars
+  settings:
+    staticcheck:
+      checks: ["all", "-QF1001", "-QF1008", "-QF1011", "-ST1000", "-ST1003", "-ST1020", "-ST1021", "-ST1022", "-ST1023"]
+formatters:
+  enable:
+    - gofmt
+    - goimports
