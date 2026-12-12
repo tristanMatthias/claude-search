@@ -54,3 +54,68 @@ func TestSearchOptionsMainExcludesSidechain(t *testing.T) {
 		t.Error("--main must win")
 	}
 }
+
+func TestDefaultEnvPrefersOverrides(t *testing.T) {
+	t.Setenv("CS_DB", "/tmp/idx.sqlite3")
+	t.Setenv("CLAUDE_CONFIG_DIR", "/tmp/claude-home")
+	e := defaultEnv()
+	if e.DB != "/tmp/idx.sqlite3" {
+		t.Errorf("db = %q", e.DB)
+	}
+	if e.Projects != "/tmp/claude-home/projects" {
+		t.Errorf("projects = %q", e.Projects)
+	}
+	t.Setenv("CS_DB", "")
+	t.Setenv("XDG_CACHE_HOME", "/tmp/cache")
+	if got := defaultEnv().DB; got != "/tmp/cache/claude-sessions/idx.sqlite3" {
+		t.Errorf("xdg db = %q", got)
+	}
+}
+
+func TestVersionFallsBackToBuildInfo(t *testing.T) {
+	old := version
+	defer func() { version = old }()
+	version = "v9.9.9"
+	if got := Version(); got != "v9.9.9" {
+		t.Errorf("version = %q", got)
+	}
+	version = ""
+	if got := Version(); got == "" {
+		t.Error("version must never be empty")
+	}
+}
+
+func TestSearchOptionsDefaults(t *testing.T) {
+	m, _, err := parseArgs([]string{"q"}, searchSpecs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := searchOptions(flags(m), []string{"q"})
+	if o.Sort != "bm25" || o.Limit != 20 || o.Jobs < 1 {
+		t.Errorf("defaults = %+v", o)
+	}
+	m, _, _ = parseArgs([]string{"q", "--limit", "0", "--sort", "date", "--asc"}, searchSpecs)
+	o = searchOptions(flags(m), []string{"q"})
+	if o.Limit != 20 {
+		t.Errorf("limit 0 must fall back to 20, got %d", o.Limit)
+	}
+	if o.Sort != "date" || !o.Asc {
+		t.Errorf("sort = %q asc = %v", o.Sort, o.Asc)
+	}
+}
+
+func TestParseDoubleDashEndsFlags(t *testing.T) {
+	_, pos, err := parseArgs([]string{"--", "-p", "not-a-flag"}, searchSpecs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pos) != 2 || pos[0] != "-p" {
+		t.Errorf("positionals = %v", pos)
+	}
+}
+
+func TestParseNeedsValue(t *testing.T) {
+	if _, _, err := parseArgs([]string{"--limit"}, searchSpecs); err == nil {
+		t.Error("missing value accepted")
+	}
+}
