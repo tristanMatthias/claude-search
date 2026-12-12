@@ -1,0 +1,8 @@
+# Commits and PR titles follow https://www.conventionalcommits.org so release
+# notes can be generated from them (see cliff.toml).
+extends:
+  - "@commitlint/config-conventional"
+rules:
+  body-max-line-length: [0]
+  footer-max-line-length: [0]
+  subject-case: [0] # dependabot writes "Bump …"
