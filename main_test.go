@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestParseArgsFlagsAnywhere(t *testing.T) {
 	m, pos, err := parseArgs([]string{"borrow", "law", "-p", "avra", "--tool=Bash", "-n", "5"}, searchSpecs)
@@ -62,13 +65,14 @@ func TestDefaultEnvPrefersOverrides(t *testing.T) {
 	if e.DB != "/tmp/idx.sqlite3" {
 		t.Errorf("db = %q", e.DB)
 	}
-	if e.Projects != "/tmp/claude-home/projects" {
-		t.Errorf("projects = %q", e.Projects)
+	if want := filepath.Join("/tmp/claude-home", "projects"); e.Projects != want {
+		t.Errorf("projects = %q, want %q", e.Projects, want)
 	}
 	t.Setenv("CS_DB", "")
 	t.Setenv("XDG_CACHE_HOME", "/tmp/cache")
-	if got := defaultEnv().DB; got != "/tmp/cache/claude-sessions/idx.sqlite3" {
-		t.Errorf("xdg db = %q", got)
+	want := filepath.Join("/tmp/cache", "claude-sessions", "idx.sqlite3")
+	if got := defaultEnv().DB; got != want {
+		t.Errorf("xdg db = %q, want %q", got, want)
 	}
 }
 
